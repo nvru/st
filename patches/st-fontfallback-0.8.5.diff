@@ -1,0 +1,470 @@
+diff --git a/config.def.h b/config.def.h
+index 91ab8ca..4dcd962 100644
+--- a/config.def.h
++++ b/config.def.h
+@@ -3,9 +3,29 @@
+ /*
+  * appearance
+  *
+- * font: see http://freedesktop.org/software/fontconfig/fontconfig-user.html
++ * fonts: see http://freedesktop.org/software/fontconfig/fontconfig-user.html
++ *
++ * Fonts are tried in order for every glyph: the first font which has the
++ * glyph is used. Fonts which are not installed are skipped. If none of these
++ * fonts has a glyph, st still falls back to fontconfig's automatic fallback.
++ *
++ * The first font sets the terminal's character size. The -f command line
++ * option overrides only the first entry; all other entries stay as fallbacks.
+  */
+-static char *font = "Liberation Mono:pixelsize=12:antialias=true:autohint=true";
++static char *fonts[] = {
++	"JetBrains Mono Nerd Font:pixelsize=12:antialias=true:autohint=true",
++	"JetBrains Mono:pixelsize=12:antialias=true:autohint=true",
++	"Iosevka Nerd Font Propo:size=10",
++	"MonoSpace:size=9",
++	"Liberation Mono:pixelsize=12:antialias=true:autohint=true",
++	"Noto Sans CJK JP:pixelsize=24:antialias=true:autohint=true",
++	"DejaVu Sans Mono:pixelsize=12:antialias=true:autohint=true",
++};
+ static int borderpx = 2;
+ 
+ /*
+diff --git a/x.c b/x.c
+index 8a16faa..85645ea 100644
+--- a/x.c
++++ b/x.c
+@@ -4,6 +4,8 @@
+ #include <limits.h>
+ #include <locale.h>
+ #include <signal.h>
++#include <string.h>
++#include <strings.h>
+ #include <sys/select.h>
+ #include <time.h>
+ #include <unistd.h>
+@@ -155,7 +157,10 @@ static void cresize(int, int);
+ static void xresize(int, int);
+ static void xhints(void);
+ static int xloadcolor(int, const char *, Color *);
++static int fontavailable(FcPattern *, FcPattern *);
+ static int xloadfont(Font *, FcPattern *);
++static int xloadsparefont(FcPattern *, int);
++static void xloadsparefonts(void);
+ static void xloadfonts(const char *, double);
+ static void xunloadfont(Font *);
+ static void xunloadfonts(void);
+@@ -891,6 +896,71 @@ xgeommasktogravity(int mask)
+ 	return SouthEastGravity;
+ }
+ 
++static void
++foldfamily(const FcChar8 *name, char *out, size_t len)
++{
++	char *s = out, *p;
++	unsigned char c;
++
++	for (; *name && len > 1; name++) {
++		c = *name;
++		if (c == ' ' || c == '-' || c == '_')
++			continue;
++		if (c >= 'A' && c <= 'Z')
++			c += 'a' - 'A';
++		*out++ = (char)c;
++		len--;
++	}
++	*out = '\0';
++
++	/* "Nerd Font" and "NF" are the same family in many font names. */
++	while ((p = strstr(s, "nerdfont"))) {
++		memmove(p + 2, p + 8, strlen(p + 8) + 1);
++		p[0] = 'n';
++		p[1] = 'f';
++	}
++}
++
++static int
++familymatch(FcChar8 *a, FcChar8 *b)
++{
++	char sa[256], sb[256];
++
++	foldfamily(a, sa, sizeof(sa));
++	foldfamily(b, sb, sizeof(sb));
++
++	return strstr(sa, sb) || strstr(sb, sa);
++}
++
++int
++fontavailable(FcPattern *pattern, FcPattern *match)
++{
++	FcChar8 *want, *got;
++	int i, j;
++
++	/*
++	 * FcFontMatch always returns something, even if the requested family
++	 * is not installed. Compare families so that a missing font can be
++	 * skipped instead of silently replacing the whole fallback chain.
++	 */
++	if (FcPatternGetString(pattern, FC_FAMILY, 0, &want) != FcResultMatch)
++		return 1;
++
++	/* Generic families are resolved by fontconfig, so accept them. */
++	if (!strcasecmp((const char *)want, "monospace") ||
++	    !strcasecmp((const char *)want, "sans") ||
++	    !strcasecmp((const char *)want, "sans-serif") ||
++	    !strcasecmp((const char *)want, "serif"))
++		return 1;
++
++	for (i = 0; FcPatternGetString(pattern, FC_FAMILY, i, &want) == FcResultMatch; i++)
++		for (j = 0; FcPatternGetString(match, FC_FAMILY, j, &got) == FcResultMatch; j++)
++			if (familymatch(want, got))
++				return 1;
++
++	return 0;
++}
++
+ int
+ xloadfont(Font *f, FcPattern *pattern)
+ {
+@@ -918,6 +988,12 @@ xloadfont(Font *f, FcPattern *pattern)
+ 		return 1;
+ 	}
+ 
++	if (!fontavailable(pattern, match)) {
++		FcPatternDestroy(configured);
++		FcPatternDestroy(match);
++		return 1;
++	}
++
+ 	if (!(f->match = XftFontOpenPattern(xw.dpy, match))) {
+ 		FcPatternDestroy(configured);
+ 		FcPatternDestroy(match);
+@@ -969,40 +1045,63 @@ xloadfonts(const char *fontstr, double fontsize)
+ {
+ 	FcPattern *pattern;
+ 	double fontval;
++	const char *name = fontstr;
++	int i;
+ 
+-	if (fontstr[0] == '-')
+-		pattern = XftXlfdParse(fontstr, False, False);
+-	else
+-		pattern = FcNameParse((const FcChar8 *)fontstr);
+-
+-	if (!pattern)
+-		die("can't open font %s\n", fontstr);
+-
+-	if (fontsize > 1) {
+-		FcPatternDel(pattern, FC_PIXEL_SIZE);
+-		FcPatternDel(pattern, FC_SIZE);
+-		FcPatternAddDouble(pattern, FC_PIXEL_SIZE, (double)fontsize);
+-		usedfontsize = fontsize;
+-	} else {
+-		if (FcPatternGetDouble(pattern, FC_PIXEL_SIZE, 0, &fontval) ==
+-				FcResultMatch) {
+-			usedfontsize = fontval;
+-		} else if (FcPatternGetDouble(pattern, FC_SIZE, 0, &fontval) ==
+-				FcResultMatch) {
+-			usedfontsize = -1;
++	/*
++	 * fontstr (fonts[0], or -f from the command line) is the primary
++	 * font. If it is not installed, try the configured fonts in order
++	 * until one of them can actually be opened.
++	 */
++	for (i = 0; i < LEN(fonts); i++) {
++		name = (i == 0) ? fontstr : fonts[i];
++
++		if (name[0] == '-')
++			pattern = XftXlfdParse(name, False, False);
++		else
++			pattern = FcNameParse((const FcChar8 *)name);
++
++		if (!pattern)
++			die("can't open font %s\n", name);
++
++		if (fontsize > 1) {
++			FcPatternDel(pattern, FC_PIXEL_SIZE);
++			FcPatternDel(pattern, FC_SIZE);
++			FcPatternAddDouble(pattern, FC_PIXEL_SIZE, (double)fontsize);
++			usedfontsize = fontsize;
+ 		} else {
+-			/*
+-			 * Default font size is 12, if none given. This is to
+-			 * have a known usedfontsize value.
+-			 */
+-			FcPatternAddDouble(pattern, FC_PIXEL_SIZE, 12);
+-			usedfontsize = 12;
++			if (FcPatternGetDouble(pattern, FC_PIXEL_SIZE, 0, &fontval) ==
++					FcResultMatch) {
++				usedfontsize = fontval;
++			} else if (FcPatternGetDouble(pattern, FC_SIZE, 0, &fontval) ==
++					FcResultMatch) {
++				usedfontsize = -1;
++			} else {
++				/*
++				 * Default font size is 12, if none given. This is to
++				 * have a known usedfontsize value.
++				 */
++				FcPatternAddDouble(pattern, FC_PIXEL_SIZE, 12);
++				usedfontsize = 12;
++			}
++			defaultfontsize = usedfontsize;
+ 		}
+-		defaultfontsize = usedfontsize;
++
++		if (!xloadfont(&dc.font, pattern))
++			break;
++
++		FcPatternDestroy(pattern);
+ 	}
+ 
+-	if (xloadfont(&dc.font, pattern))
+-		die("can't open font %s\n", fontstr);
++	if (i == LEN(fonts))
++		die("can't open any font in fonts[]\n");
++
++	/* Zoom must keep using the font which was actually found. */
++	usedfont = (char *)name;
++
++	/* Announce the font really in use when the requested one was missing. */
++	if (name != fontstr)
++		fprintf(stderr, "st: using font: %s\n", name);
+ 
+ 	if (usedfontsize < 0) {
+ 		FcPatternGetDouble(dc.font.match->pattern,
+@@ -1019,19 +1118,139 @@ xloadfonts(const char *fontstr, double fontsize)
+ 	FcPatternDel(pattern, FC_SLANT);
+ 	FcPatternAddInteger(pattern, FC_SLANT, FC_SLANT_ITALIC);
+ 	if (xloadfont(&dc.ifont, pattern))
+-		die("can't open font %s\n", fontstr);
++		die("can't open font %s\n", name);
+ 
+ 	FcPatternDel(pattern, FC_WEIGHT);
+ 	FcPatternAddInteger(pattern, FC_WEIGHT, FC_WEIGHT_BOLD);
+ 	if (xloadfont(&dc.ibfont, pattern))
+-		die("can't open font %s\n", fontstr);
++		die("can't open font %s\n", name);
+ 
+ 	FcPatternDel(pattern, FC_SLANT);
+ 	FcPatternAddInteger(pattern, FC_SLANT, FC_SLANT_ROMAN);
+ 	if (xloadfont(&dc.bfont, pattern))
+-		die("can't open font %s\n", fontstr);
++		die("can't open font %s\n", name);
+ 
+ 	FcPatternDestroy(pattern);
++
++	xloadsparefonts();
++}
++
++int
++xloadsparefont(FcPattern *pattern, int flags)
++{
++	FcPattern *configured, *match;
++	FcResult result;
++
++	configured = FcPatternDuplicate(pattern);
++	if (!configured)
++		return 1;
++
++	FcConfigSubstitute(NULL, configured, FcMatchPattern);
++	XftDefaultSubstitute(xw.dpy, xw.scr, configured);
++
++	match = FcFontMatch(NULL, configured, &result);
++	if (!match) {
++		FcPatternDestroy(configured);
++		return 1;
++	}
++
++	if (!fontavailable(pattern, match)) {
++		FcPatternDestroy(configured);
++		FcPatternDestroy(match);
++		return 1;
++	}
++
++	if (!(frc[frclen].font = XftFontOpenPattern(xw.dpy, match))) {
++		FcPatternDestroy(configured);
++		FcPatternDestroy(match);
++		return 1;
++	}
++
++	frc[frclen].flags = flags;
++	/* Preloaded fonts are candidates for every rune they can draw. */
++	frc[frclen].unicodep = 0;
++	frclen++;
++
++	FcPatternDestroy(configured);
++	return 0;
++}
++
++void
++xloadsparefonts(void)
++{
++	FcPattern *pattern;
++	double sizeshift, fontval;
++	int i;
++
++	if (frclen != 0)
++		die("can't embed spare fonts. cache isn't empty\n");
++
++	if (frccap < 4 * LEN(fonts)) {
++		frccap = 4 * LEN(fonts);
++		frc = xrealloc(frc, frccap * sizeof(Fontcache));
++	}
++
++	for (i = 0; i < LEN(fonts); i++) {
++		/* The primary font is already loaded into dc.font. */
++		if (fonts[i] == usedfont)
++			continue;
++
++		if (fonts[i][0] == '-')
++			pattern = XftXlfdParse(fonts[i], False, False);
++		else
++			pattern = FcNameParse((const FcChar8 *)fonts[i]);
++
++		if (!pattern)
++			die("can't open fallback font %s\n", fonts[i]);
++
++		if (defaultfontsize > 0) {
++			sizeshift = usedfontsize - defaultfontsize;
++			if (sizeshift != 0 &&
++			    FcPatternGetDouble(pattern, FC_PIXEL_SIZE, 0, &fontval) ==
++			    FcResultMatch) {
++				FcPatternDel(pattern, FC_PIXEL_SIZE);
++				FcPatternDel(pattern, FC_SIZE);
++				FcPatternAddDouble(pattern, FC_PIXEL_SIZE, fontval + sizeshift);
++			}
++		}
++
++		/* Fallbacks without an explicit size use the primary's size. */
++		if (FcPatternGetDouble(pattern, FC_PIXEL_SIZE, 0, &fontval) != FcResultMatch &&
++		    FcPatternGetDouble(pattern, FC_SIZE, 0, &fontval) != FcResultMatch)
++			FcPatternAddDouble(pattern, FC_PIXEL_SIZE, usedfontsize);
++
++		FcPatternDel(pattern, FC_SCALABLE);
++		FcPatternAddBool(pattern, FC_SCALABLE, 1);
++
++		/* Always load the four faces, regardless of a configured style. */
++		FcPatternDel(pattern, FC_SLANT);
++		FcPatternAddInteger(pattern, FC_SLANT, FC_SLANT_ROMAN);
++		FcPatternDel(pattern, FC_WEIGHT);
++		FcPatternAddInteger(pattern, FC_WEIGHT, FC_WEIGHT_NORMAL);
++
++		if (xloadsparefont(pattern, FRC_NORMAL)) {
++			fprintf(stderr, "skipping unavailable font %s\n", fonts[i]);
++			FcPatternDestroy(pattern);
++			continue;
++		}
++
++		FcPatternDel(pattern, FC_SLANT);
++		FcPatternAddInteger(pattern, FC_SLANT, FC_SLANT_ITALIC);
++		if (xloadsparefont(pattern, FRC_ITALIC))
++			fprintf(stderr, "font %s has no italic face\n", fonts[i]);
++
++		FcPatternDel(pattern, FC_WEIGHT);
++		FcPatternAddInteger(pattern, FC_WEIGHT, FC_WEIGHT_BOLD);
++		if (xloadsparefont(pattern, FRC_ITALICBOLD))
++			fprintf(stderr, "font %s has no bold italic face\n", fonts[i]);
++
++		FcPatternDel(pattern, FC_SLANT);
++		FcPatternAddInteger(pattern, FC_SLANT, FC_SLANT_ROMAN);
++		if (xloadsparefont(pattern, FRC_BOLD))
++			fprintf(stderr, "font %s has no bold face\n", fonts[i]);
++
++		FcPatternDestroy(pattern);
++	}
+ }
+ 
+ void
+@@ -1128,7 +1347,7 @@ xinit(int cols, int rows)
+ 	if (!FcInit())
+ 		die("could not init fontconfig.\n");
+ 
+-	usedfont = (opt_font == NULL)? font : opt_font;
++	usedfont = (opt_font == NULL)? fonts[0] : opt_font;
+ 	xloadfonts(usedfont, 0);
+ 
+ 	/* colors */
+@@ -1995,6 +2214,75 @@ run(void)
+ 	}
+ }
+ 
++static int
++fontinstalled(const char *name)
++{
++	FcPattern *pattern, *orig, *match;
++	FcResult result;
++	int ok = 0;
++
++	if (name[0] == '-')
++		pattern = XftXlfdParse(name, False, False);
++	else
++		pattern = FcNameParse((const FcChar8 *)name);
++	if (!pattern)
++		return 0;
++
++	orig = FcPatternDuplicate(pattern);
++	FcConfigSubstitute(NULL, pattern, FcMatchPattern);
++	FcDefaultSubstitute(pattern);
++	match = FcFontMatch(NULL, pattern, &result);
++	if (match) {
++		ok = fontavailable(orig, match);
++		FcPatternDestroy(match);
++	}
++	FcPatternDestroy(orig);
++	FcPatternDestroy(pattern);
++
++	return ok;
++}
++
++static void
++advertisefont(int argc, char *argv[])
++{
++	int i, hasf = 0, found = -1;
++	char **nargv;
++
++	/* An explicit -f is the user's choice; don't override it. */
++	for (i = 1; i < argc; i++)
++		if (argv[i][0] == '-' && argv[i][1] == 'f')
++			return;
++
++	if (!FcInit())
++		return;
++
++	/* Pick the first configured font which is really installed. */
++	for (i = 0; i < LEN(fonts); i++) {
++		if (fontinstalled(fonts[i])) {
++			found = i;
++			break;
++		}
++	}
++	if (found <= 0)
++		return;
++
++	/*
++	 * Re-exec with -f so the process command line advertises the font
++	 * actually in use. Tools which read /proc/<pid>/cmdline (fastfetch
++	 * among them) then see the real font instead of a missing one.
++	 */
++	nargv = xmalloc((argc + 3) * sizeof(*nargv));
++	nargv[0] = argv[0];
++	nargv[1] = "-f";
++	nargv[2] = fonts[found];
++	for (i = 1; i < argc; i++)
++		nargv[i + 2] = argv[i];
++	nargv[argc + 2] = NULL;
++
++	execvp(argv[0], nargv);
++	perror("execvp");
++}
++
+ void
+ usage(void)
+ {
+@@ -2011,6 +2299,8 @@ usage(void)
+ int
+ main(int argc, char *argv[])
+ {
++	advertisefont(argc, argv);
++
+ 	xw.l = xw.t = 0;
+ 	xw.isfixed = False;
+ 	xsetcursor(cursorshape);
