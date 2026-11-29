@@ -15,11 +15,13 @@
 static char *fonts[] = {
 	"JetBrains Mono Nerd Font:pixelsize=12:antialias=true:autohint=true",
 	"JetBrains Mono:pixelsize=12:antialias=true:autohint=true",
+	"Terminess Nerd Font Propo:style=Bold:size=11",
 	"Iosevka Nerd Font Propo:size=10",
-	"MonoSpace:size=9",
+	"Adwaita Mono:style=Regular:size=10",
+	"MonoSpace:size=10",
 	"Liberation Mono:pixelsize=12:antialias=true:autohint=true",
-	"Noto Sans CJK JP:pixelsize=24:antialias=true:autohint=true",
-	"DejaVu Sans Mono:pixelsize=12:antialias=true:autohint=true",
+	"Noto Sans CJK JP:pixelsize=12:antialias=true:autohint=true",
+	"DejaVu Sans Mono:pixelsize=8:antialias=true:autohint=true",
 };
 static int borderpx = 2;
 
@@ -132,15 +134,15 @@ unsigned int tabspaces = 8; /* must be > 0 */
 // #include "themes/habamax.h"
 
 // Nord
-#include "themes/nord.h"
+// #include "themes/nord.h"
 
 // Terminator
-/* #include "themes/terminator.h" */
+// #include "themes/terminator.h"
 
 // Tokyonight themes
 // #include "themes/tokyo_dark.h" /// Tokyo night with dark background
 // #include "themes/tokyonight_moon.h"
-// #include "themes/tokyonight_night.h" /// nice
+#include "themes/tokyonight_night.h" /// nice
 // #include "themes/tokyonight_storm.h"
 
 /*
