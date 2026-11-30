@@ -107,6 +107,10 @@ void selextend(int, int, int, int);
 int selected(int, int);
 char *getsel(void);
 
+Line bidi_line(int, int **, int **);
+int bidi_log2vis(int, int);
+int bidi_vis2log(int, int);
+
 size_t utf8encode(Rune, char *);
 
 void *xmalloc(size_t);
@@ -131,6 +135,9 @@ extern char *scroll;
 extern char *stty_args;
 extern char *vtiden;
 extern wchar_t *worddelimiters;
+extern int bidi_enabled;
+extern int bidi_arabic_shaping;
+extern int bidi_base_direction;
 extern int allowaltscreen;
 extern int allowwindowops;
 extern char *termname;

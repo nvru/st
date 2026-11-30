@@ -17,6 +17,7 @@
 #include <termios.h>
 #include <unistd.h>
 #include <wchar.h>
+#include <fribidi.h>
 
 #include "st.h"
 #include "win.h"
@@ -222,6 +223,18 @@ static ssize_t xwrite(int, const char *, size_t);
 /* Globals */
 static Term term;
 static Selection sel;
+
+/* Scratch buffers used to build the visual line and its column maps. */
+static Glyph *bidi_buf;
+static int *bidi_v2l, *bidi_l2v;
+static int *bidi_itemcol, *bidi_itemwidth;
+static FriBidiChar *bidi_log, *bidi_vis;
+static FriBidiCharType *bidi_types;
+static FriBidiBracketType *bidi_brackets;
+static FriBidiLevel *bidi_levels;
+static FriBidiArabicProp *bidi_arprops;
+static FriBidiStrIndex *bidi_map;
+
 static CSIEscape csiescseq;
 static STREscape strescseq;
 static int iofd = 1;
@@ -3155,6 +3168,19 @@ tresize(int col, int row)
 	term.col = col;
 	term.row = row;
 
+	bidi_buf = xrealloc(bidi_buf, col * sizeof(*bidi_buf));
+	bidi_v2l = xrealloc(bidi_v2l, col * sizeof(*bidi_v2l));
+	bidi_l2v = xrealloc(bidi_l2v, col * sizeof(*bidi_l2v));
+	bidi_itemcol = xrealloc(bidi_itemcol, col * sizeof(*bidi_itemcol));
+	bidi_itemwidth = xrealloc(bidi_itemwidth, col * sizeof(*bidi_itemwidth));
+	bidi_log = xrealloc(bidi_log, col * sizeof(*bidi_log));
+	bidi_vis = xrealloc(bidi_vis, col * sizeof(*bidi_vis));
+	bidi_types = xrealloc(bidi_types, col * sizeof(*bidi_types));
+	bidi_brackets = xrealloc(bidi_brackets, col * sizeof(*bidi_brackets));
+	bidi_levels = xrealloc(bidi_levels, col * sizeof(*bidi_levels));
+	bidi_arprops = xrealloc(bidi_arprops, col * sizeof(*bidi_arprops));
+	bidi_map = xrealloc(bidi_map, col * sizeof(*bidi_map));
+
 	term.line = xmalloc(term.row * sizeof(Line));
 	term.alt = xmalloc(term.row * sizeof(Line));
 	term.dirty = xmalloc(term.row * sizeof(int));
@@ -3218,6 +3244,151 @@ resettitle(void)
 	xsettitle(NULL);
 }
 
+static void
+bidi_identityline(Line src)
+{
+	int i;
+
+	for (i = 0; i < term.col; i++) {
+		bidi_buf[i] = src[i];
+		bidi_v2l[i] = i;
+		bidi_l2v[i] = i;
+	}
+}
+
+Line
+bidi_line(int y, int **v2l, int **l2v)
+{
+	FriBidiParType pdir;
+	Line src = renderline(y);
+	Glyph g, d;
+	int i, n, vi, li, col, vcol, width, wrap;
+
+	*v2l = bidi_v2l;
+	*l2v = bidi_l2v;
+
+	if (!bidi_enabled || !term.col) {
+		bidi_identityline(src);
+		return bidi_buf;
+	}
+
+	/* Collect logical characters; a wide character is one bidi item. */
+	for (i = n = 0; i < term.col; i++) {
+		if (src[i].mode == ATTR_WDUMMY)
+			continue;
+		bidi_itemcol[n] = i;
+		bidi_itemwidth[n] = (src[i].mode & ATTR_WIDE) ? 2 : 1;
+		bidi_log[n] = (FriBidiChar)src[i].u;
+		bidi_vis[n] = bidi_log[n];
+		n++;
+	}
+
+	bidi_identityline(src);
+	if (n == 0)
+		return bidi_buf;
+
+	/* Start from a clean visual line; colors follow their glyphs. */
+	for (i = 0; i < term.col; i++) {
+		bidi_buf[i] = src[i];
+		bidi_buf[i].u = ' ';
+		bidi_buf[i].mode &= ~(ATTR_WIDE | ATTR_WDUMMY | ATTR_WRAP);
+	}
+
+	fribidi_get_bidi_types(bidi_log, n, bidi_types);
+	fribidi_get_bracket_types(bidi_log, n, bidi_types, bidi_brackets);
+	switch (bidi_base_direction) {
+	case 1:
+		pdir = FRIBIDI_PAR_RTL;
+		break;
+	case 2:
+		pdir = FRIBIDI_PAR_WLTR;
+		break;
+	default:
+		pdir = FRIBIDI_PAR_LTR;
+		break;
+	}
+	if (!fribidi_get_par_embedding_levels_ex(bidi_types, bidi_brackets, n,
+	                                         &pdir, bidi_levels)) {
+		bidi_identityline(src);
+		return bidi_buf;
+	}
+
+	if (bidi_arabic_shaping) {
+		fribidi_get_joining_types(bidi_log, n,
+		                          (FriBidiJoiningType *)bidi_arprops);
+		fribidi_join_arabic(bidi_types, n, bidi_levels, bidi_arprops);
+		fribidi_shape(FRIBIDI_FLAGS_DEFAULT | FRIBIDI_FLAGS_ARABIC,
+		              bidi_levels, n, bidi_arprops, bidi_vis);
+	} else {
+		fribidi_shape(FRIBIDI_FLAGS_DEFAULT, bidi_levels, n,
+		              NULL, bidi_vis);
+	}
+
+	for (i = 0; i < n; i++)
+		bidi_map[i] = i;
+	if (!fribidi_reorder_line(FRIBIDI_FLAGS_DEFAULT, bidi_types, n, 0,
+	                          pdir, bidi_levels, bidi_vis, bidi_map)) {
+		bidi_identityline(src);
+		return bidi_buf;
+	}
+
+	vcol = 0;
+	for (vi = 0; vi < n && vcol < term.col; vi++) {
+		li = bidi_map[vi];
+		col = bidi_itemcol[li];
+		width = bidi_itemwidth[li];
+
+		g = src[col];
+		g.u = (Rune)bidi_vis[vi];
+		g.mode &= ~(ATTR_WIDE | ATTR_WDUMMY | ATTR_WRAP);
+		if (width == 2)
+			g.mode |= ATTR_WIDE;
+		bidi_buf[vcol] = g;
+		bidi_v2l[vcol] = col;
+		bidi_l2v[col] = vcol;
+		if (width == 2 && col + 1 < term.col)
+			bidi_l2v[col + 1] = vcol;
+
+		vcol++;
+		if (width == 2 && vcol < term.col) {
+			d = src[(col + 1 < term.col) ? col + 1 : col];
+			d.u = '\0';
+			d.mode = ATTR_WDUMMY;
+			d.fg = g.fg;
+			d.bg = g.bg;
+			bidi_buf[vcol] = d;
+			bidi_v2l[vcol] = col;
+			vcol++;
+		}
+	}
+
+	wrap = src[term.col - 1].mode & ATTR_WRAP;
+	if (wrap)
+		bidi_buf[term.col - 1].mode |= ATTR_WRAP;
+
+	return bidi_buf;
+}
+
+int
+bidi_log2vis(int y, int x)
+{
+	int *v2l, *l2v;
+
+	LIMIT(x, 0, term.col - 1);
+	bidi_line(y, &v2l, &l2v);
+	return l2v[x];
+}
+
+int
+bidi_vis2log(int y, int x)
+{
+	int *v2l, *l2v;
+
+	LIMIT(x, 0, term.col - 1);
+	bidi_line(y, &v2l, &l2v);
+	return v2l[x];
+}
+
 void
 drawregion(int x1, int y1, int x2, int y2)
 {
@@ -3237,6 +3408,9 @@ void
 draw(void)
 {
 	int cx = term.c.x, ocx = term.ocx, ocy = term.ocy;
+	int vcx, vocx, *v2l, *l2v;
+	Line visual;
+	Glyph cg, og;
 
 	if (!xstartdraw())
 		return;
@@ -3250,15 +3424,23 @@ draw(void)
 		cx--;
 
 	drawregion(0, 0, term.col, term.row);
+
+	visual = bidi_line(term.c.y, &v2l, &l2v);
+	vcx = l2v[cx];
+	cg = visual[vcx];
+	visual = bidi_line(term.ocy, &v2l, &l2v);
+	vocx = l2v[term.ocx];
+	og = visual[vocx];
+
 	if (sb.view_offset == 0) {
-		xdrawcursor(cx, term.c.y, term.line[term.c.y][cx], term.ocx,
-		            term.ocy, term.line[term.ocy][term.ocx]);
+		xdrawcursor(vcx, term.c.y, cg, vocx, term.ocy, og,
+		            cx, term.ocx);
 		term.ocx = cx;
 		term.ocy = term.c.y;
 	}
 	xfinishdraw();
 	if (ocx != term.ocx || ocy != term.ocy)
-		xximspot(term.ocx, term.ocy);
+		xximspot(vcx, term.c.y);
 }
 
 void

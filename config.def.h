@@ -53,6 +53,19 @@ static float chscale = 1.0;
  */
 wchar_t *worddelimiters = L" ";
 
+/*
+ * bidirectional text support
+ *
+ * bidi_enabled: reorder bidirectional text for display and keep cursor and
+ * selection mapped between logical and visual columns.
+ * bidi_arabic_shaping: join and shape Arabic characters using FriBidi.
+ * bidi_base_direction: 0 = LTR (default), 1 = RTL, 2 = detect from the
+ * first strong character on each line.
+ */
+int bidi_enabled = 1;
+int bidi_arabic_shaping = 1;
+int bidi_base_direction = 0;
+
 /* selection timeouts (in milliseconds) */
 static unsigned int doubleclicktimeout = 300;
 static unsigned int tripleclicktimeout = 600;
@@ -134,7 +147,7 @@ unsigned int tabspaces = 8; /* must be > 0 */
 // #include "themes/habamax.h"
 
 // Nord
-// #include "themes/nord.h"
+#include "themes/nord.h"
 
 // Terminator
 // #include "themes/terminator.h"
@@ -142,7 +155,7 @@ unsigned int tabspaces = 8; /* must be > 0 */
 // Tokyonight themes
 // #include "themes/tokyo_dark.h" /// Tokyo night with dark background
 // #include "themes/tokyonight_moon.h"
-#include "themes/tokyonight_night.h" /// nice
+// #include "themes/tokyonight_night.h" /// nice
 // #include "themes/tokyonight_storm.h"
 
 /*
