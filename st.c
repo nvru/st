@@ -433,7 +433,7 @@ sb_resize(int col)
 		/* Trim trailing spaces from the fully unwrapped line. */
 		while (logical_len > 0) {
 			g = &logical[logical_len - 1];
-			if (g->u == ' ' && g->bg == defaultbg &&
+			if (g->u == ' ' && g->bg == seloptsch->defaultbg &&
 			    (g->mode & ATTR_BOLD) == 0) {
 				logical_len--;
 			} else {
@@ -448,8 +448,8 @@ sb_resize(int col)
 		while (cursor < logical_len) {
 			nl = xmalloc(col * sizeof(Glyph));
 			for (j = 0; j < col; j++) {
-				nl[j].fg = defaultfg;
-				nl[j].bg = defaultbg;
+				nl[j].fg = seloptsch->defaultfg;
+				nl[j].bg = seloptsch->defaultbg;
 				nl[j].mode = 0;
 				nl[j].u = ' ';
 			}
@@ -1438,11 +1438,12 @@ treset(void)
 {
 	uint i;
 
-	term.c = (TCursor){
-		{.mode = ATTR_NULL, .fg = defaultfg, .bg = defaultbg},
-		.x = 0,
-		.y = 0,
-		.state = CURSOR_DEFAULT};
+	term.c = (TCursor){{.mode = ATTR_NULL,
+	                    .fg = seloptsch->defaultfg,
+	                    .bg = seloptsch->defaultbg},
+	                   .x = 0,
+	                   .y = 0,
+	                   .state = CURSOR_DEFAULT};
 
 	memset(term.tabs, 0, term.col * sizeof(*term.tabs));
 	for (i = tabspaces; i < term.col; i += tabspaces)
@@ -1468,7 +1469,8 @@ treset(void)
 void
 tnew(int col, int row)
 {
-	term = (Term){.c = {.attr = {.fg = defaultfg, .bg = defaultbg}}};
+	term = (Term){.c = {.attr = {.fg = seloptsch->defaultfg,
+	                             .bg = seloptsch->defaultbg}}};
 	sb_init(scrollback_lines);
 	tresize(col, row);
 	treset();
@@ -1832,8 +1834,8 @@ tsetattr(const int *attr, int l)
 				~(ATTR_BOLD | ATTR_FAINT | ATTR_ITALIC |
 				  ATTR_UNDERLINE | ATTR_BLINK | ATTR_REVERSE |
 				  ATTR_INVISIBLE | ATTR_STRUCK);
-			term.c.attr.fg = defaultfg;
-			term.c.attr.bg = defaultbg;
+			term.c.attr.fg = seloptsch->defaultfg;
+			term.c.attr.bg = seloptsch->defaultbg;
 			break;
 		case 1:
 			term.c.attr.mode |= ATTR_BOLD;
@@ -1887,14 +1889,14 @@ tsetattr(const int *attr, int l)
 				term.c.attr.fg = idx;
 			break;
 		case 39: /* set foreground color to default */
-			term.c.attr.fg = defaultfg;
+			term.c.attr.fg = seloptsch->defaultfg;
 			break;
 		case 48:
 			if ((idx = tdefcolor(attr, &i, l)) >= 0)
 				term.c.attr.bg = idx;
 			break;
 		case 49: /* set background color to default */
-			term.c.attr.bg = defaultbg;
+			term.c.attr.bg = seloptsch->defaultbg;
 			break;
 		case 58:
 			/* This starts a sequence to change the color of
@@ -2366,9 +2368,9 @@ strhandle(void)
 	const struct {
 		int idx;
 		char *str;
-	} osc_table[] = {{defaultfg, "foreground"},
-	                 {defaultbg, "background"},
-	                 {defaultcs, "cursor"}};
+	} osc_table[] = {{seloptsch->defaultfg, "foreground"},
+	                 {seloptsch->defaultbg, "background"},
+	                 {seloptsch->defaultcs, "cursor"}};
 
 	term.esc &= ~(ESC_STR_END | ESC_STR);
 	strparse();
@@ -3172,7 +3174,8 @@ tresize(int col, int row)
 	bidi_v2l = xrealloc(bidi_v2l, col * sizeof(*bidi_v2l));
 	bidi_l2v = xrealloc(bidi_l2v, col * sizeof(*bidi_l2v));
 	bidi_itemcol = xrealloc(bidi_itemcol, col * sizeof(*bidi_itemcol));
-	bidi_itemwidth = xrealloc(bidi_itemwidth, col * sizeof(*bidi_itemwidth));
+	bidi_itemwidth =
+		xrealloc(bidi_itemwidth, col * sizeof(*bidi_itemwidth));
 	bidi_log = xrealloc(bidi_log, col * sizeof(*bidi_log));
 	bidi_vis = xrealloc(bidi_vis, col * sizeof(*bidi_vis));
 	bidi_types = xrealloc(bidi_types, col * sizeof(*bidi_types));
@@ -3320,8 +3323,8 @@ bidi_line(int y, int **v2l, int **l2v)
 		fribidi_shape(FRIBIDI_FLAGS_DEFAULT | FRIBIDI_FLAGS_ARABIC,
 		              bidi_levels, n, bidi_arprops, bidi_vis);
 	} else {
-		fribidi_shape(FRIBIDI_FLAGS_DEFAULT, bidi_levels, n,
-		              NULL, bidi_vis);
+		fribidi_shape(FRIBIDI_FLAGS_DEFAULT, bidi_levels, n, NULL,
+		              bidi_vis);
 	}
 
 	for (i = 0; i < n; i++)
@@ -3433,8 +3436,8 @@ draw(void)
 	og = visual[vocx];
 
 	if (sb.view_offset == 0) {
-		xdrawcursor(vcx, term.c.y, cg, vocx, term.ocy, og,
-		            cx, term.ocx);
+		xdrawcursor(vcx, term.c.y, cg, vocx, term.ocy, og, cx,
+		            term.ocx);
 		term.ocx = cx;
 		term.ocy = term.c.y;
 	}
