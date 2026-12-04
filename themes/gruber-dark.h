@@ -1,39 +1,38 @@
-static const char *colorname[] = {
-	/* 8 normal colors */
-	"#2e3436",
-	"#a40000",
-	"#4e9a06",
-	"#c4a000",
-	"#3465a4",
-	"#75507b",
-	"#34a0a4",
-	"#babdb9",
+static const OptionScheme optionscheme_gruber_dark = {
+	.name = "gruber-dark",
+	.colors =
+		{
+			/* 8 normal colors */
+			"#2e3436",   /* 0 */
+			"#a40000",   /* 1 */
+			"#4e9a06",   /* 2 */
+			"#c4a000",   /* 3 */
+			"#3465a4",   /* 4 */
+			"#75507b",   /* 5 */
+			"#34a0a4",   /* 6 */
+			"#babdb9",   /* 7 */
 
-	/* 8 bright colors */
-	"#555753",
-	"#ef2929",
-	"#8ae234",
-	"#fce94f",
-	"#729fcf",
-	"#ad7fa8",
-	"#72d9cf",
-	"#eeeeec",
+			/* 8 bright colors */
+			"#555753",   /* 8 */
+			"#ef2929",   /* 9 */
+			"#8ae234",   /* 10 */
+			"#fce94f",   /* 11 */
+			"#729fcf",   /* 12 */
+			"#ad7fa8",   /* 13 */
+			"#72d9cf",   /* 14 */
+			"#eeeeec",   /* 15 */
 
-	[255] = 0,
+			[255] = 0,
 
-	/* more colors can be added after 255 to use with DefaultXX */
-	"#cccccc",
-	"#555555",
-	"#e4e4ef", /* default foreground colour */
-	"#181818", /* default background colour */
-	// "#000000", /* default background colour */
+			/* DefaultXX colors */
+			"#cccccc",   /* 256 */
+			"#555555",   /* 257 */
+			"#e4e4ef",   /* 258 default foreground */
+			"#181818",   /* 259 default background */
+			// "#000000", /* 259 alt background */
+		},
+	.defaultfg = 258,
+	.defaultbg = 259,
+	.defaultcs = 256,
+	.defaultrcs = 257,
 };
-
-/*
- * Default colors (colorname index)
- * foreground, background, cursor, reverse cursor
- */
-unsigned int defaultfg = 258;
-unsigned int defaultbg = 259;
-unsigned int defaultcs = 256;
-static unsigned int defaultrcs = 257;

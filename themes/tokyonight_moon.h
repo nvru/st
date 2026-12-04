@@ -1,39 +1,37 @@
-/* Terminal colors (16 first used in escape sequence) */
-static const char *colorname[] = {
-	/* 8 normal colors */
-	"#1b1d2b",
-	"#ff757f",
-	"#c3e88d",
-	"#ffc777",
-	"#82aaff",
-	"#c099ff",
-	"#86e1fc",
-	"#828bb8",
+static const OptionScheme optionscheme_tokyonight_moon = {
+	.name = "tokyonight_moon",
+	.colors =
+		{
+			/* 8 normal colors */
+			"#1b1d2b",   /* 0 */
+			"#ff757f",   /* 1 */
+			"#c3e88d",   /* 2 */
+			"#ffc777",   /* 3 */
+			"#82aaff",   /* 4 */
+			"#c099ff",   /* 5 */
+			"#86e1fc",   /* 6 */
+			"#828bb8",   /* 7 */
 
-	/* 8 bright colors */
-	"#444a73",
-	"#ff757f",
-	"#c3e88d",
-	"#ffc777",
-	"#82aaff",
-	"#c099ff",
-	"#86e1fc",
-	"#c8d3f5",
+			/* 8 bright colors */
+			"#444a73",   /* 8 */
+			"#ff757f",   /* 9 */
+			"#c3e88d",   /* 10 */
+			"#ffc777",   /* 11 */
+			"#82aaff",   /* 12 */
+			"#c099ff",   /* 13 */
+			"#86e1fc",   /* 14 */
+			"#c8d3f5",   /* 15 */
 
-	[255] = 0,
+			[255] = 0,
 
-	/* more colors can be added after 255 to use with DefaultXX */
-	"#c8d3f5",
-	"#3654a7",
-	"#c8d3f5", /* default foreground colour */
-	"#222436", /* default background colour */
+			/* DefaultXX colors */
+			"#c8d3f5",   /* 256 */
+			"#3654a7",   /* 257 */
+			"#c8d3f5",   /* 258 default foreground */
+			"#222436",   /* 259 default background */
+		},
+	.defaultfg = 258,
+	.defaultbg = 259,
+	.defaultcs = 256,
+	.defaultrcs = 257,
 };
-
-/*
- * Default colors (colorname index)
- * foreground, background, cursor, reverse cursor
- */
-unsigned int defaultfg = 258;
-unsigned int defaultbg = 259;
-unsigned int defaultcs = 256;
-static unsigned int defaultrcs = 257;

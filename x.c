@@ -143,7 +143,6 @@ typedef struct {
 	GC gc;
 } DC;
 
-const OptionScheme *seloptsch = &optionscheme_default;
 static const char *seloptschname = NULL;
 static inline ushort sixd_to_16bit(int);
 static int xmakeglyphfontspecs(XftGlyphFontSpec *, const Glyph *, int, int,

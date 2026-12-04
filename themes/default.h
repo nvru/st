@@ -1,39 +1,37 @@
-/* Terminal colors (16 first used in escape sequence) */
-static const char *colorname[] = {
-	/* 8 normal colors */
-	"black",
-	"red3",
-	"green3",
-	"yellow3",
-	"blue2",
-	"magenta3",
-	"cyan3",
-	"gray90",
+static const OptionScheme optionscheme_default = {
+	.name = "default",
+	.colors =
+		{
+			/* 8 normal colors */
+			"black",     /* 0 */
+			"red3",      /* 1 */
+			"green3",    /* 2 */
+			"yellow3",   /* 3 */
+			"blue2",     /* 4 */
+			"magenta3",  /* 5 */
+			"cyan3",     /* 6 */
+			"gray90",    /* 7 */
 
-	/* 8 bright colors */
-	"gray50",
-	"red",
-	"green",
-	"yellow",
-	"#5c5cff",
-	"magenta",
-	"cyan",
-	"white",
+		/* 8 bright colors */
+			"gray50",    /* 8 */
+			"red",       /* 9 */
+			"green",     /* 10 */
+			"yellow",    /* 11 */
+			"#5c5cff",   /* 12 */
+			"magenta",   /* 13 */
+			"cyan",      /* 14 */
+			"white",     /* 15 */
 
-	[255] = 0,
+			[255] = 0,
 
-	/* more colors can be added after 255 to use with DefaultXX */
-	"#cccccc",
-	"#555555",
-	"gray90", /* default foreground colour */
-	"black", /* default background colour */
+			/* DefaultXX colors */
+			"#cccccc",   /* 256 */
+			"#555555",   /* 257 */
+			"gray90",    /* 258 default foreground */
+			"black",     /* 259 default background */
+		},
+	.defaultfg = 258,
+	.defaultbg = 259,
+	.defaultcs = 258,
+	.defaultrcs = 259,
 };
-
-/*
- * Default colors (colorname index)
- * foreground, background, cursor, reverse cursor
- */
-unsigned int defaultfg = 258;
-unsigned int defaultbg = 259;
-unsigned int defaultcs = 256;
-static unsigned int defaultrcs = 257;
