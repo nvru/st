@@ -185,15 +185,15 @@ static const OptionScheme optionscheme_terminator = {
 	.defaultrcs = 257,
 };
 
-static const OptionScheme optionscheme_tokyo_dark = {
-	.name = "tokyo_dark",
+static const OptionScheme optionscheme_tokyonight_dark = {
+	.name = "tokyonight_dark",
 	.colors =
 		{
 			"#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7",
-			"#bb9af7", "#7dcfff", "#a9b1d6", "#414868", "#ff7a93",
-			"#b9f27c", "#ff9e64", "#7da6ff", "#bb9af7", "#7dcfff",
-			"#c0caf5", [255] = 0, "#cccccc", "#555555", "gray90",
-			"black",
+			"#bb9af7", "#7dcfff", "#a9b1d6", "#414868", "#f7768e",
+			"#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff",
+			"#c0caf5", [255] = 0, "#c0caf5", "#33467c", "#c0caf5",
+			"#000000",
 		},
 	.defaultfg = 258,
 	.defaultbg = 259,
@@ -261,7 +261,7 @@ static const OptionScheme *optionschemes[] = {
 	&optionscheme_gruber_dark,
 	&optionscheme_habamax,
 	&optionscheme_terminator,
-	&optionscheme_tokyo_dark,
+	&optionscheme_tokyonight_dark,
 	&optionscheme_tokyonight_moon,
 	&optionscheme_tokyonight_night,
 	&optionscheme_tokyonight_storm,

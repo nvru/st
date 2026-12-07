@@ -13,7 +13,8 @@
  * option overrides only the first entry; all other entries stay as fallbacks.
  */
 static char *fonts[] = {
-	"JetBrains Mono Nerd Font:pixelsize=12:antialias=true:autohint=true",
+	// "JetBrains Mono Nerd Font:pixelsize=11:antialias=true:autohint=true",
+	"JetBrainsMono Nerd Font Propo:size=6:style=Regular"
 	"JetBrains Mono:pixelsize=12:antialias=true:autohint=true",
 	"Adwaita Mono:style=Regular:size=9.1",
 	"Iosevka Nerd Font Propo:size=9",
@@ -23,6 +24,7 @@ static char *fonts[] = {
 	"Noto Sans CJK JP:pixelsize=10:antialias=true:autohint=true",
 	"DejaVu Sans Mono:pixelsize=8:antialias=true:autohint=true",
 };
+
 static int borderpx = 2;
 
 /*
@@ -135,6 +137,10 @@ char *termname = "st-256color";
  */
 unsigned int tabspaces = 8; /* must be > 0 */
 
+/* bg opacity */
+float alpha = 1.0;
+float alpha_def;
+
 /*
  * Color schemes (pick one at runtime with: st -S <name>)
  *
@@ -147,6 +153,7 @@ unsigned int tabspaces = 8; /* must be > 0 */
 #include "optionschemes.h"
 
 const OptionScheme *seloptsch = &optionscheme_nord;
+// const OptionScheme *seloptsch = &optionscheme_nord;
 
 /*
  * Default shape of cursor
@@ -188,6 +195,9 @@ static uint forcemousemod = ShiftMask;
  * Internal mouse shortcuts.
  * Beware that overloading Button1 will disable the selection.
  */
+
+#define MODKEY  Mod1Mask
+#define TERMMOD (ControlMask | ShiftMask)
 static MouseShortcut mshortcuts[] = {
 	/* mask                 button   function        argument       release */
 	{XK_ANY_MOD, Button2, selpaste, {.i = 0}, 1},
@@ -198,8 +208,6 @@ static MouseShortcut mshortcuts[] = {
 };
 
 /* Internal keyboard shortcuts. */
-#define MODKEY  Mod1Mask
-#define TERMMOD (ControlMask | ShiftMask)
 
 static Shortcut shortcuts[] = {
 	/* mask                 keysym          function        argument */
@@ -221,6 +229,9 @@ static Shortcut shortcuts[] = {
 	{TERMMOD, XK_Y, selpaste, {.i = 0}},
 	{ShiftMask, XK_Insert, selpaste, {.i = 0}},
 	{TERMMOD, XK_Num_Lock, numlock, {.i = 0}},
+	{MODKEY, XK_bracketleft, chgalpha, {.f = -1}}, /* Decrease opacity */
+	{MODKEY, XK_bracketright, chgalpha, {.f = +1}}, /* Increase opacity */
+	{MODKEY, XK_p, chgalpha, {.f = 0}}, /* Reset opacity */
 };
 
 /*

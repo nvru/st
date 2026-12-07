@@ -154,3 +154,4 @@ extern unsigned int tabspaces;
 extern const OptionScheme *seloptsch;
 extern const int boxdraw, boxdraw_bold, boxdraw_braille;
 extern unsigned int scrollback_lines;
+extern float alpha, alpha_def;
